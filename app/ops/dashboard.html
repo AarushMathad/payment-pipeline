@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Payment Pipeline — Ops</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #e8eef2;
+      --bg-panel: #f7fafc;
+      --ink: #15202b;
+      --muted: #5a6b7a;
+      --line: #c5d0da;
+      --ok: #0f7a4e;
+      --ok-bg: #d8f3e7;
+      --bad: #b42318;
+      --bad-bg: #fde8e6;
+      --accent: #0b6e7a;
+      --accent-2: #145a6e;
+      --warn: #9a5b00;
+      --mono: "IBM Plex Mono", ui-monospace, monospace;
+      --sans: "IBM Plex Sans", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse 80% 50% at 10% -10%, #cfe8ec 0%, transparent 55%),
+        radial-gradient(ellipse 60% 40% at 100% 0%, #d4dde8 0%, transparent 50%),
+        linear-gradient(180deg, #dfe8ee 0%, var(--bg) 40%, #dde5eb 100%);
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3rem;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      margin-bottom: 1.75rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 1rem;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    header .meta {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1.1rem 1.25rem;
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+      margin-bottom: 1.25rem;
+    }
+
+    .status[data-state="ok"] {
+      border-color: #8fc9ae;
+      background: var(--ok-bg);
+    }
+    .status[data-state="degraded"] {
+      border-color: #f0a8a0;
+      background: var(--bad-bg);
+    }
+
+    .status .label {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .status .value {
+      font-size: 1.75rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      text-transform: uppercase;
+    }
+    .status[data-state="ok"] .value { color: var(--ok); }
+    .status[data-state="degraded"] .value { color: var(--bad); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 700px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .metric {
+      padding: 0.85rem 1rem;
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+    }
+
+    .metric .k {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .metric .v {
+      margin-top: 0.35rem;
+      font-family: var(--mono);
+      font-size: 1.35rem;
+      font-weight: 500;
+      color: var(--accent);
+    }
+
+    section { margin-bottom: 1.75rem; }
+
+    section h2 {
+      margin: 0 0 0.65rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    button.demo {
+      font-family: var(--sans);
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0.55rem 0.85rem;
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+      color: var(--ink);
+      cursor: pointer;
+      transition: border-color 120ms ease, transform 120ms ease, background 120ms ease;
+    }
+
+    button.demo:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: #eef7f8;
+    }
+
+    button.demo:active:not(:disabled) { transform: translateY(1px); }
+    button.demo:disabled { opacity: 0.55; cursor: wait; }
+
+    button.demo.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.demo.primary:hover:not(:disabled) {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+    }
+
+    button.demo.danger {
+      border-color: #e0b4af;
+      color: var(--bad);
+    }
+
+    button.demo.agent {
+      background: #12353c;
+      border-color: #12353c;
+      color: #e8f4f6;
+    }
+    button.demo.agent:hover:not(:disabled) {
+      background: #0b6e7a;
+      border-color: #0b6e7a;
+    }
+
+    .agent-feed {
+      border: 1px solid var(--line);
+      background: #10262c;
+      color: #d7e6ea;
+      min-height: 14rem;
+      max-height: 28rem;
+      overflow-y: auto;
+      padding: 0.85rem 1rem;
+      font-size: 0.88rem;
+    }
+
+    .agent-feed .hint {
+      color: #8aa3ab;
+      margin: 0;
+      font-size: 0.85rem;
+    }
+
+    .bubble {
+      margin: 0 0 0.7rem;
+      padding: 0.55rem 0.7rem;
+      border-left: 3px solid #3d7a86;
+      background: rgba(255, 255, 255, 0.04);
+      animation: step-in 280ms ease;
+    }
+
+    .bubble.thought { border-left-color: #5cb8c7; }
+    .bubble.action { border-left-color: #c9a227; }
+    .bubble.observation { border-left-color: #7a8b96; }
+    .bubble.done { border-left-color: #3dba7a; }
+
+    .bubble .role {
+      font-family: var(--mono);
+      font-size: 0.62rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #8aa3ab;
+      margin-bottom: 0.2rem;
+    }
+
+    .bubble .body {
+      margin: 0;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
+    .bubble pre {
+      margin: 0.45rem 0 0;
+      padding: 0.45rem 0.55rem;
+      background: rgba(0, 0, 0, 0.25);
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      overflow-x: auto;
+      max-height: 8rem;
+      color: #b7c9ce;
+    }
+
+    .story {
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+      padding: 1rem 1.1rem 1.15rem;
+      min-height: 4rem;
+    }
+
+    .story .summary {
+      margin: 0 0 1rem;
+      font-size: 0.95rem;
+    }
+
+    .story .summary strong {
+      font-weight: 600;
+    }
+
+    .timeline {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-left: 2px solid var(--line);
+    }
+
+    .timeline li {
+      position: relative;
+      padding: 0 0 1rem 1.1rem;
+      margin-left: 0.35rem;
+      opacity: 0;
+      transform: translateY(6px);
+      animation: step-in 320ms ease forwards;
+    }
+
+    .timeline li:last-child { padding-bottom: 0; }
+
+    .timeline li::before {
+      content: "";
+      position: absolute;
+      left: -0.42rem;
+      top: 0.35rem;
+      width: 0.55rem;
+      height: 0.55rem;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-panel);
+    }
+
+    @keyframes step-in {
+      to { opacity: 1; transform: none; }
+    }
+
+    .step-phase {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+
+    .step-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+      margin: 0.15rem 0;
+    }
+
+    .step-detail {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.4;
+    }
+
+    .step-data {
+      margin-top: 0.5rem;
+      padding: 0.55rem 0.65rem;
+      background: rgba(11, 110, 122, 0.05);
+      border: 1px dashed var(--line);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      white-space: pre-wrap;
+      overflow-x: auto;
+      max-height: 11rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    th {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: rgba(11, 110, 122, 0.06);
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    td.mono, .fault {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+
+    .fault-pending_outbox { color: var(--warn); }
+    .fault-missing_webhook { color: var(--bad); }
+
+    .empty {
+      padding: 1rem 0.85rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      border: 1px dashed var(--line);
+      background: rgba(247, 250, 252, 0.6);
+    }
+
+    .err {
+      color: var(--bad);
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Payment Pipeline</h1>
+      <div class="meta">ops · auto-refresh 5s · <span id="updated">—</span></div>
+    </header>
+
+    <div class="status" id="status" data-state="ok">
+      <div>
+        <div class="label">System status</div>
+        <div class="value" id="status-value">…</div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k">Pending outbox</div><div class="v" id="m-pending">—</div></div>
+      <div class="metric"><div class="k">Stuck (outbox)</div><div class="v" id="m-stuck">—</div></div>
+      <div class="metric"><div class="k">Missing webhook</div><div class="v" id="m-missing">—</div></div>
+      <div class="metric"><div class="k">Authorized faults</div><div class="v" id="m-faults">—</div></div>
+    </div>
+
+    <section>
+      <h2>Demos</h2>
+      <div class="actions">
+        <button class="demo primary" data-demo="/ops/demo/happy-path">Happy path</button>
+        <button class="demo" data-demo="/ops/demo/stuck">Stuck outbox</button>
+        <button class="demo" data-demo="/ops/demo/dropped">Dropped webhook</button>
+        <button class="demo" data-demo="/ops/demo/duplicate-key?n=40">Duplicate key ×40</button>
+        <button class="demo" data-demo="/ops/demo/reconcile">Diagnose</button>
+        <button type="button" class="demo agent" id="btn-agent">Live agent fix</button>
+        <button class="demo danger" data-demo="/ops/demo/reset">Reset DB</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Live agent</h2>
+      <div class="agent-feed" id="agent-feed">
+        <p class="hint">
+          Seed faults (Stuck / Dropped), then click <strong>Live agent fix</strong>.
+          Thoughts and tool calls stream here (in-app SRE loop — not Cursor chat CoT).
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Last demo trace</h2>
+      <div class="story" id="story">
+        <p class="empty" style="border:none;padding:0;background:transparent;margin:0">
+          Run a demo to see charge → outbox → ledger/journal → reconciliation steps.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Authorized faults</h2>
+      <div id="faults-table"></div>
+    </section>
+
+    <section>
+      <h2>Reconciliation diffs (this run)</h2>
+      <div id="diffs-table"></div>
+    </section>
+  </div>
+
+  <script>
+    function esc(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function renderFaults(faults) {
+      const el = document.getElementById("faults-table");
+      if (!faults.length) {
+        el.innerHTML = '<div class="empty">No authorized faults.</div>';
+        return;
+      }
+      el.innerHTML = `<table>
+        <thead><tr><th>ID</th><th>State</th><th>Amount</th><th>Fault</th></tr></thead>
+        <tbody>${faults.map(f => `<tr>
+          <td class="mono">${esc(f.id)}</td>
+          <td class="mono">${esc(f.state)}</td>
+          <td class="mono">${esc(f.amount_cents)}</td>
+          <td class="fault fault-${esc(f.fault)}">${esc(f.fault)}</td>
+        </tr>`).join("")}</tbody>
+      </table>`;
+    }
+
+    function renderDiffs(diffs) {
+      const el = document.getElementById("diffs-table");
+      if (!diffs.length) {
+        el.innerHTML = '<div class="empty">No open diffs on latest recon run.</div>';
+        return;
+      }
+      el.innerHTML = `<table>
+        <thead><tr><th>Diff ID</th><th>Payment</th><th>Type</th></tr></thead>
+        <tbody>${diffs.map(d => `<tr>
+          <td class="mono">${esc(d.id)}</td>
+          <td class="mono">${esc(d.payment_id)}</td>
+          <td class="mono">${esc(d.diff_type)}</td>
+        </tr>`).join("")}</tbody>
+      </table>`;
+    }
+
+    function renderStory(demo) {
+      const el = document.getElementById("story");
+      const steps = demo.steps || [];
+      el.innerHTML = `
+        <p class="summary"><strong>${esc(demo.title || demo.demo)}</strong> — ${esc(demo.summary || "")}</p>
+        <ol class="timeline">
+          ${steps.map((s, i) => `
+            <li style="animation-delay:${i * 70}ms">
+              <div class="step-phase">${esc(s.phase)}</div>
+              <div class="step-title">${esc(s.title)}</div>
+              <p class="step-detail">${esc(s.detail || "")}</p>
+              ${s.data ? `<pre class="step-data">${esc(JSON.stringify(s.data, null, 2))}</pre>` : ""}
+            </li>
+          `).join("")}
+        </ol>
+      `;
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch("/ops/snapshot");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const h = data.health;
+
+        const status = document.getElementById("status");
+        status.dataset.state = h.status;
+        document.getElementById("status-value").textContent = h.status;
+
+        document.getElementById("m-pending").textContent = h.pending_outbox;
+        document.getElementById("m-stuck").textContent = h.stuck_payments;
+        document.getElementById("m-missing").textContent = h.missing_webhook;
+        document.getElementById("m-faults").textContent = h.authorized_faults;
+
+        renderFaults(data.faults);
+        renderDiffs(data.diffs);
+
+        document.getElementById("updated").textContent = new Date().toLocaleTimeString();
+      } catch (e) {
+        document.getElementById("status-value").textContent = "error";
+        document.getElementById("status").dataset.state = "degraded";
+        document.getElementById("faults-table").innerHTML =
+          `<div class="err">${esc(e.message || e)}</div>`;
+      }
+    }
+
+    async function runDemo(url, btn) {
+      const buttons = [...document.querySelectorAll("button.demo")];
+      buttons.forEach(b => b.disabled = true);
+      try {
+        const res = await fetch(url, { method: "POST" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const demo = await res.json();
+        renderStory(demo);
+        await refresh();
+      } catch (e) {
+        document.getElementById("story").innerHTML =
+          `<div class="err">${esc(e.message || e)}</div>`;
+      } finally {
+        buttons.forEach(b => b.disabled = false);
+      }
+    }
+
+    document.querySelectorAll("button.demo[data-demo]").forEach(btn => {
+      btn.addEventListener("click", () => runDemo(btn.dataset.demo, btn));
+    });
+
+    function appendAgent(kind, text, data) {
+      const feed = document.getElementById("agent-feed");
+      const hint = feed.querySelector(".hint");
+      if (hint) hint.remove();
+
+      const div = document.createElement("div");
+      div.className = `bubble ${kind}`;
+      const role =
+        kind === "thought" ? "thought" :
+        kind === "action" ? "tool call" :
+        kind === "observation" ? "observation" :
+        kind === "done" ? "done" : kind;
+      div.innerHTML = `<div class="role">${esc(role)}</div><p class="body">${esc(text || "")}</p>`;
+      if (data !== undefined) {
+        const pre = document.createElement("pre");
+        pre.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+        div.appendChild(pre);
+      }
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function runLiveAgent() {
+      const buttons = [...document.querySelectorAll("button.demo")];
+      buttons.forEach(b => b.disabled = true);
+      const feed = document.getElementById("agent-feed");
+      feed.innerHTML = "";
+      appendAgent("thought", "Connecting to /ops/agent/fix-stream…");
+
+      const es = new EventSource("/ops/agent/fix-stream");
+
+      function onPayload(kind, raw) {
+        let msg;
+        try { msg = JSON.parse(raw); } catch { msg = { text: raw }; }
+        if (kind === "thought") {
+          appendAgent("thought", msg.text || "");
+        } else if (kind === "action") {
+          appendAgent("action", msg.text || msg.tool || "tool");
+        } else if (kind === "observation") {
+          appendAgent("observation", msg.tool ? `${msg.tool} →` : "result", msg.data);
+        } else if (kind === "done") {
+          appendAgent("done", msg.summary || "done");
+          es.close();
+          buttons.forEach(b => b.disabled = false);
+          refresh();
+        }
+      }
+
+      ["thought", "action", "observation", "done"].forEach(kind => {
+        es.addEventListener(kind, (ev) => onPayload(kind, ev.data));
+      });
+
+      es.onerror = () => {
+        appendAgent("thought", "Stream closed or failed.");
+        es.close();
+        buttons.forEach(b => b.disabled = false);
+        refresh();
+      };
+    }
+
+    document.getElementById("btn-agent").addEventListener("click", runLiveAgent);
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

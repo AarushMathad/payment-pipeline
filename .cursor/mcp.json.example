@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "payment-pipeline": {
+      "command": "python",
+      "args": ["run_mcp.py"],
+      "enabledTools": [
+        "get_reconciliation_diffs",
+        "get_stuck_payments",
+        "explain_payment",
+        "get_system_health",
+        "process_outbox_job",
+        "replay_webhook"
+      ]
+    }
+  }
+}
