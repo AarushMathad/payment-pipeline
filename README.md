@@ -116,5 +116,4 @@ Deterministic playbooks prove recovery is **correct and measurable**.
 The agent layer is for **mixed faults**: read health + traces + recon, choose replay vs process-outbox, and expose a transparent owner trail — without free-form SQL against the ledger.
 
 ## License
-
-MIT (or your choice) — add a `LICENSE` file when you publish.
+MIT
